@@ -1,0 +1,7 @@
+[build]
+builder = "RAILPACK"
+buildCommand = "chmod +x gradlew && ./gradlew :server:installDist -x test"
+
+[deploy]
+startCommand = "./server/build/install/server/bin/server"
+restartPolicyType = "ON_FAILURE"
