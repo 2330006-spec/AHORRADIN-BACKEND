@@ -76,6 +76,25 @@ fun Application.module() {
             call.respond(HttpStatusCode.Created, nuevaMeta)
         }
 
+        put("/metas/{id}") {
+            val id = call.parameters["id"]?.toIntOrNull()
+            if (id == null) {
+                call.respond(HttpStatusCode.BadRequest, "ID inválido")
+                return@put
+            }
+            println("PUT /metas/$id")
+            val request = call.receive<UpdateMetaRequest>()
+            val metaActualizada = dbManager.actualizarMeta(id, request)
+
+            if (metaActualizada != null) {
+                println("META ACTUALIZADA")
+                call.respond(metaActualizada)
+            } else {
+                println("ERROR ACTUALIZANDO META")
+                call.respond(HttpStatusCode.NotFound, "Meta no encontrada")
+            }
+        }
+
         get("/movimientos") {
             call.respond(dbManager.getMovimientos())
         }
@@ -92,6 +111,7 @@ interface DBManager {
     fun init()
     fun getMetas(): List<Meta>
     fun addMeta(request: CreateMetaRequest): Meta
+    fun actualizarMeta(id: Int, request: UpdateMetaRequest): Meta?
     fun getMovimientos(): List<Movimiento>
     fun addMovimiento(request: CreateMovimientoRequest): Movimiento
 }
@@ -116,6 +136,16 @@ class InMemoryManager : DBManager {
         val nueva = Meta(metas.size + 1, request.nombre, request.objetivo, request.ahorrado)
         metas.add(nueva)
         return nueva
+    }
+
+    override fun actualizarMeta(id: Int, request: UpdateMetaRequest): Meta? {
+        val index = metas.indexOfFirst { it.id == id }
+        if (index != -1) {
+            val actualizada = Meta(id, request.nombre, request.objetivo, request.ahorrado)
+            metas[index] = actualizada
+            return actualizada
+        }
+        return null
     }
 
     override fun getMovimientos(): List<Movimiento> = movimientos
@@ -197,6 +227,24 @@ class PostgresManager(private val rawUrl: String) : DBManager {
         }
     }
 
+    override fun actualizarMeta(id: Int, request: UpdateMetaRequest): Meta? {
+        getConnection().use { conn ->
+            val stmt = conn.prepareStatement(
+                "UPDATE metas SET nombre = ?, objetivo = ?, ahorrado = ? WHERE id = ?"
+            )
+            stmt.setString(1, request.nombre)
+            stmt.setDouble(2, request.objetivo)
+            stmt.setDouble(3, request.ahorrado)
+            stmt.setInt(4, id)
+            val updatedRows = stmt.executeUpdate()
+            return if (updatedRows > 0) {
+                Meta(id, request.nombre, request.objetivo, request.ahorrado)
+            } else {
+                null
+            }
+        }
+    }
+
     override fun getMovimientos(): List<Movimiento> {
         val list = mutableListOf<Movimiento>()
         getConnection().use { conn ->
@@ -265,6 +313,13 @@ data class Meta(
 
 @Serializable
 data class CreateMetaRequest(
+    val nombre: String,
+    val objetivo: Double,
+    val ahorrado: Double
+)
+
+@Serializable
+data class UpdateMetaRequest(
     val nombre: String,
     val objetivo: Double,
     val ahorrado: Double
